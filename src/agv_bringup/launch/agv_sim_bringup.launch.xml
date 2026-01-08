@@ -1,0 +1,65 @@
+<launch>
+
+
+    <let name="urdf_path" 
+         value="$(find-pkg-share agv_description)/urdf/agv_mecanum.xacro.urdf" />
+    
+    <let name="rviz_config_path"
+        value="$(find-pkg-share agv_bringup)/config/rviz/rviz.rviz" />
+
+    <let name="gazebo_config_path"
+        value="$(find-pkg-share agv_bringup)/config/gazebo_bridge.yaml" />
+
+    <node pkg="robot_state_publisher" exec="robot_state_publisher" >
+        <param name="robot_description"
+               value="$(command 'xacro $(var urdf_path)')" />
+               
+    </node>
+
+    <!--! Gazebo stuff-->
+
+    <include file="$(find-pkg-share ros_gz_sim)/launch/gz_sim.launch.py">
+        <arg name="gz_args" value="empty.sdf -r" />
+    </include>
+
+    <!-- <include file="$(find-pkg-share ros_gz_sim)/launch/gz_sim.launch.py">
+  <arg name="gz_args"
+       value="$(find-pkg-share craibot_bringup)/config/gazebo/worlds/jetty.sdf -r" />
+</include> -->
+
+    <node
+    pkg="ros_gz_sim"
+    exec="create"
+    name="spawn_agv"
+    output="screen"
+    args="-name agv -topic robot_description -x -0. -y 7. -z 0.3" />
+
+
+    <node pkg="ros_gz_bridge" exec="parameter_bridge">
+        <param name="config_file" value="$(var gazebo_config_path)" />
+    </node>
+
+    <!--!______________________________________-->
+
+    <node pkg="rviz2" exec="rviz2" output="screen" 
+        args="-d $(var rviz_config_path)" />
+
+    <node pkg="controller_manager"
+        exec="spawner"
+        args="joint_state_broadcaster"
+        output="screen"/>
+
+    <node
+    pkg="controller_manager"
+    exec="spawner"
+    output="screen"
+    args="mecanum_drive_controller"/>
+
+
+    <node pkg="topic_tools" exec="relay" name="tf_relay_node"
+        args="/mecanum_drive_controller/tf_odometry /tf"/>
+    <node pkg="topic_tools" exec="relay"  name="cmd_vel_relay_node"
+        args="/agv/cmd_vel /mecanum_drive_controller/reference"/>
+
+
+</launch>

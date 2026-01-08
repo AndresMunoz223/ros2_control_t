@@ -18,7 +18,7 @@ AgvForwardController::on_init(){
     joint_names_ = auto_declare<std::vector<std::string>>("joints", {});
     interface_name_ = auto_declare<std::string>("interface_name", "actuation_per");
 
-
+    return controller_interface::CallbackReturn::SUCCESS;
 
 }
 
@@ -49,6 +49,8 @@ AgvForwardController::on_configure(const rclcpp_lifecycle::State & previous_stat
 controller_interface::CallbackReturn
 AgvForwardController::on_activate(const rclcpp_lifecycle::State & previous_state){
 
+    (void)previous_state;
+
     u_cmd_ = 0.;
     v_cmd_ = 0.;
     yaw_cmd_ = 0.;
@@ -60,14 +62,7 @@ AgvForwardController::on_activate(const rclcpp_lifecycle::State & previous_state
 }
 
 
-controller_interface::return_type
-AgvForwardController::update(const rclcpp::Time & time, const rclcpp::Duration & period){
 
-    for (int ii = 0; ii < (int)joint_names_.size(); ii++){
-        (void)command_interfaces_[ii].set_value(wheel_vel_vector(ii));
-    }
-
-}
 
 
 controller_interface::InterfaceConfiguration
@@ -98,6 +93,19 @@ AgvForwardController::state_interface_configuration() const{
     return config;
 
 
+}
+
+controller_interface::return_type
+AgvForwardController::update(const rclcpp::Time & time, const rclcpp::Duration & period){
+
+    (void)time;
+    (void)period;
+
+    for (int ii = 0; ii < (int)joint_names_.size(); ii++){
+        (void)command_interfaces_[ii].set_value(wheel_vel_vector(ii));
+    }
+
+    return controller_interface::return_type::OK;
 }
 
 }

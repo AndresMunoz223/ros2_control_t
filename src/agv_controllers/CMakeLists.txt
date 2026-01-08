@@ -25,7 +25,7 @@ add_library(
 
 ament_target_dependencies(${PROJECT_NAME} rclcpp rclcpp_lifecycle pluginlib std_msgs geometry_msgs controller_interface tf2_ros)
 
-pluginlib_export_plugin_description_file(controller_interface rov_controller.xml)
+pluginlib_export_plugin_description_file(controller_interface agv_controllers.xml)
 
 
 install(TARGETS ${PROJECT_NAME}
