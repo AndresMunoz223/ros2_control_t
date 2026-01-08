@@ -12,10 +12,7 @@
 #include "geometry_msgs/msg/twist.hpp"
 #include "geometry_msgs/msg/transform_stamped.hpp"
 #include "tf2_ros/transform_broadcaster.h"
-#include "sensor_msgs/msg/imu.hpp"
-#include "geometry_msgs/msg/vector3.hpp"
 #include "rclcpp/create_timer.hpp"
-
 
 //ros2 control relacionado
 #include "controller_interface/controller_interface.hpp"
@@ -28,7 +25,7 @@
 // Just for making our lifes easier
 using Twist = geometry_msgs::msg::Twist;
 
-//! Creating a namespace for the controller
+//! Creating a namespace for the controller :p
 namespace agv_forward_controller{
 
     class AgvForwardController : public controller_interface::ControllerInterface{
@@ -58,12 +55,14 @@ namespace agv_forward_controller{
 
 
         protected:
+            std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
             std::vector<std::string> joint_names_;
             std::string interface_name_;
             rclcpp::Subscription<Twist>::SharedPtr twist_subs_;
 
             float chassis_wb = 0.2;
             float chassis_tw = 0.1;
+            float wheel_radius = 0.1;
 
             Eigen::Matrix<double, 4, 3> world_vel_to_wheel_vel_map;
             Eigen::Matrix<double, 3, 1> world_vel_vector;

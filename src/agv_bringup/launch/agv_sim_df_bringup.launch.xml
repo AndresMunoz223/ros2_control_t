@@ -39,22 +39,14 @@
         <param name="config_file" value="$(var gazebo_config_path)" />
     </node>
 
+    <node pkg="controller_manager" exec="spawner" args="joint_state_broadcaster"/>
+    
+    <node pkg="controller_manager" exec="spawner" args="mecanum_drive_controller"/>
+
     <!--!______________________________________-->
 
     <node pkg="rviz2" exec="rviz2" output="screen" 
         args="-d $(var rviz_config_path)" />
-
-    <node pkg="controller_manager"
-        exec="spawner"
-        args="joint_state_broadcaster"
-        output="screen"/>
-
-    <node
-    pkg="controller_manager"
-    exec="spawner"
-    output="screen"
-    args="mecanum_drive_controller"/>
-
 
     <node pkg="topic_tools" exec="relay" name="tf_relay_node"
         args="/mecanum_drive_controller/tf_odometry /tf"/>
