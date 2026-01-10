@@ -1,0 +1,9 @@
+<library path="agv_hardware_interface">
+    <class name="agv_hardware_layer/AgvHardwareInterface"
+           type="agv_hardware_layer::AgvHardwareInterface"
+           base_class_type="hardware_interface::SystemInterface">
+           <description>
+                Hardware Interface for the AGV platform
+           </description>
+    </class>
+</library>

@@ -13,7 +13,7 @@ AgvForwardController::AgvForwardController() : controller_interface::ControllerI
     
     //! Using wheel radius
     world_vel_to_wheel_vel_map << world_vel_to_wheel_vel_map*(1/(this->wheel_radius));   
-    RCLCPP_INFO(rclcpp::get_logger("Rov_hardware_abstraction"), "I INITIALIZED");                            
+    RCLCPP_INFO(rclcpp::get_logger("Agv_hardware_abstraction"), "I INITIALIZED");                            
 
 }
 
@@ -23,7 +23,7 @@ AgvForwardController::on_init(){
     joint_names_ = auto_declare<std::vector<std::string>>("joints", {});
     interface_name_ = auto_declare<std::string>("interface_name", "velocity");
 
-    RCLCPP_INFO(rclcpp::get_logger("Rov_hardware_abstraction"), "I INIT");
+    RCLCPP_INFO(rclcpp::get_logger("Agv_hardware_abstraction"), "I INIT");
     return controller_interface::CallbackReturn::SUCCESS;
 
 }
@@ -43,9 +43,9 @@ AgvForwardController::on_configure(const rclcpp_lifecycle::State & previous_stat
 
             world_vel_vector << u_cmd_, v_cmd_, yaw_cmd_;
             wheel_vel_vector << world_vel_to_wheel_vel_map*world_vel_vector;
-            RCLCPP_INFO(rclcpp::get_logger("Rov_hardware_abstraction"), "UPDATED");
+            RCLCPP_INFO(rclcpp::get_logger("Agv_hardware_abstraction"), "UPDATED");
             RCLCPP_INFO(
-                rclcpp::get_logger("Rov_hardware_abstraction"),
+                rclcpp::get_logger("Agv_hardware_abstraction"),
                 "Wheel velocity[0]: %f",
                 wheel_vel_vector(0)
             );
@@ -57,7 +57,7 @@ AgvForwardController::on_configure(const rclcpp_lifecycle::State & previous_stat
         twist_subs_ = this->get_node()->create_subscription<Twist>("/agv/cmd_vel", 10, callback);
         tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(get_node());
         
-        RCLCPP_INFO(rclcpp::get_logger("Rov_hardware_abstraction"), "I CONFIG");
+        RCLCPP_INFO(rclcpp::get_logger("Agv_hardware_abstraction"), "I CONFIG");
         return controller_interface::CallbackReturn::SUCCESS;
 
 }
@@ -86,7 +86,7 @@ AgvForwardController::state_interface_configuration() const
     config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
     config.names.reserve(joint_names_.size());
     for (auto joint_name : joint_names_){
-        config.names.push_back(joint_name + "/" + "position"); //! harcoded position for simplicity
+        config.names.push_back(joint_name + "/" + "velocity");
     }
 
     return config;
@@ -104,7 +104,7 @@ AgvForwardController::on_activate(const rclcpp_lifecycle::State & previous_state
 
     wheel_vel_vector << 0., 0., 0., 0.;
 
-    RCLCPP_INFO(rclcpp::get_logger("Rov_hardware_abstraction"), "I ACTIVATE");
+    RCLCPP_INFO(rclcpp::get_logger("Agv_hardware_abstraction"), "I ACTIVATE");
     return CallbackReturn::SUCCESS;
 
 }
