@@ -1,0 +1,94 @@
+slam_toolbox:
+  ros__parameters:
+
+    # TUNING NOTE
+    # The odom -> base_link estimate comes from mecanum wheel velocities only
+    # (agv_forward_controller, dead reckoning through a dead time + first order
+    # motor model), so it drifts fast and its yaw is the worst of it. This file
+    # is tuned for that: odometry is a weak prior only, the scan matcher gets a
+    # wide search window and permission to disagree with that prior, and the
+    # loop closure thresholds are raised to pay for the extra freedom with
+    # stricter evidence. The cost is CPU per scan, so the correlation search
+    # resolution is coarsened to keep the grid roughly the size it was.
+
+    # Plugin params
+    solver_plugin: solver_plugins::CeresSolver
+    ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+    ceres_preconditioner: SCHUR_JACOBI
+    ceres_trust_strategy: LEVENBERG_MARQUARDT
+    ceres_dogleg_type: TRADITIONAL_DOGLEG
+    ceres_loss_function: None
+
+    # ROS Parameters
+    odom_frame: odom
+    map_frame: map
+    base_frame: base_link
+    scan_topic: /scan
+    use_map_saver: true
+    mode: mapping #localization
+
+    # if you'd like to immediately start continuing a map at a given pose
+    # or at the dock, but they are mutually exclusive, if pose is given
+    # will use pose
+    #map_file_name: test_steve
+    # map_start_pose: [0.0, 0.0, 0.0]
+    #map_start_at_dock: true
+
+    debug_logging: false
+    throttle_scans: 1
+    transform_publish_period: 0.02 #if 0 never publishes odometry
+    map_update_interval: 3.0
+    resolution: 0.05
+    restamp_tf: false
+    min_laser_range: 0.15 #for rastering images, RPLidar A1/A2 class minimum
+    max_laser_range: 12.0 #for rastering images
+    minimum_time_interval: 0.25   # correct twice as often, the prior decays quickly
+    transform_timeout: 0.3   # drifting odom plus a busier matcher, give TF slack
+    tf_buffer_duration: 30.0
+    stack_size_to_use: 40000000 #// program needs a larger stack size to serialize large maps
+    enable_interactive_mode: true
+
+    # General Parameters
+    use_scan_matching: true
+    use_scan_barycenter: true
+    minimum_travel_distance: 0.2    # was 0.3, shorter chains between corrections
+    minimum_travel_heading: 0.15    # was 0.2, yaw drifts fastest so resample it sooner
+    check_min_dist_and_heading_precisely: false
+    scan_buffer_size: 30   # was 10, longer running chain to match against
+    scan_buffer_maximum_scan_distance: 10.0
+    link_match_minimum_response_fine: 0.1  
+    link_scan_maximum_distance: 2.5   # was 1.5, drift can put a valid neighbour this far off
+    loop_search_maximum_distance: 6.0   # was 3.0, by loop time the prior may be metres out
+    do_loop_closing: true 
+    loop_match_minimum_chain_size: 10           
+    loop_match_maximum_variance_coarse: 3.0  
+    loop_match_minimum_response_coarse: 0.40    # was 0.35, stricter: a wide search invites false loops
+    loop_match_minimum_response_fine: 0.50      # was 0.45, one bad loop closure wrecks the whole map
+
+    # Correlation Parameters - Correlation Parameters
+    correlation_search_space_dimension: 0.8     # was 0.5, searches +-0.4 m of prior error
+    correlation_search_space_resolution: 0.02   # was 0.01, pays the CPU for the bigger window
+    correlation_search_space_smear_deviation: 0.1 
+
+    # Correlation Parameters - Loop Closure Parameters
+    loop_search_space_dimension: 12.0   # was 8.0, matches the larger loop search radius
+    loop_search_space_resolution: 0.05
+    loop_search_space_smear_deviation: 0.03
+
+    # Scan Matcher Parameters
+    # These two are the odometry variances the matcher assumes: a candidate pose
+    # is scored with 1 - gain * error^2 / variance, so RAISING them says the odom
+    # prior is loose and the matcher may disagree with it.
+    distance_variance_penalty: 1.5      # was 0.5  [m^2]
+    angle_variance_penalty: 3.0         # was 1.0  [rad^2], yaw is the least trustworthy
+
+    fine_search_angle_offset: 0.00349     
+    coarse_search_angle_offset: 0.524   # was 0.349, search +-30 deg for drifted yaw
+    coarse_angle_resolution: 0.0349        
+    # Floors on those penalties. Near 1.0 means a pose far from the odom prior is
+    # barely downweighted, which is what we want when the prior is bad.
+    minimum_angle_penalty: 0.95          # was 0.9
+    minimum_distance_penalty: 0.85       # was 0.5
+    use_response_expansion: true
+    min_pass_through: 2
+    occupancy_threshold: 0.1

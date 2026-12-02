@@ -1,0 +1,54 @@
+<launch>
+
+    <!-- Navigation: the HWI bringup (robot_state_publisher, ros2_control, the
+         custom mecanum controller and rviz) plus the RPLidar driver, AMCL
+         localization against a saved map, and the AGV's own planner and
+         position controller.
+
+         The TF chain is  map -> odom -> base_link -> {wheels, lidar_link}:
+           map  -> odom        AMCL
+           odom -> base_link   agv_forward_controller (wheel odometry)
+           base_link -> ...    robot_state_publisher, from the URDF
+
+         Send goals on /goal_pose (or a queue on /goal_poses) and enable the
+         position controller with:
+           ros2 topic pub /system_enable std_msgs/Bool "{data: true}" -1 -->
+
+    <arg name="use_lidar" default="true"
+         description="Start the RPLidar driver. Set to false if /scan comes from elsewhere." />
+    <arg name="serial_port" default="/dev/ttyLidar" description="RPLidar serial port, passed to rplidar_ros rplidar_a2m12_launch.py. Mapped from the CP2102 by-id symlink in docker-compose.yml; the motor MCU is /dev/ttyMCU." />
+    <arg name="use_sim_time" default="false" />
+    <arg name="map" default="$(find-pkg-share agv_localization)/maps/map.yaml"
+         description="Map to localize against" />
+
+    <include file="$(find-pkg-share agv_bringup)/launch/agv_sim_hwi_bringup.launch.xml" />
+
+    <include file="$(find-pkg-share rplidar_ros)/launch/rplidar_a2m12_launch.py"
+             if="$(var use_lidar)">
+        <arg name="serial_port" value="$(var serial_port)" />
+        <!-- Upstream defaults frame_id to "laser"; the URDF puts the sensor at
+             lidar_link, so TF breaks unless this is overridden. -->
+        <arg name="frame_id" value="lidar_link" />
+    </include>
+
+    <include file="$(find-pkg-share agv_localization)/launch/localization_operation.launch.py">
+        <arg name="use_sim_time" value="$(var use_sim_time)" />
+        <arg name="map" value="$(var map)" />
+    </include>
+
+    <!--! AGV navigation stack -->
+
+    <node pkg="agv_navigation" exec="a_star" name="gbfs_node" output="screen">
+        <param name="use_sim_time" value="$(var use_sim_time)" />
+        <param name="base_frame" value="base_link" />
+    </node>
+
+    <node pkg="agv_navigation" exec="position_controller_path" name="position_controller" output="screen">
+        <param name="use_sim_time" value="$(var use_sim_time)" />
+    </node>
+
+    <node pkg="agv_navigation" exec="goal_pose_selector" name="goal_pose_selector" output="screen">
+        <param name="use_sim_time" value="$(var use_sim_time)" />
+    </node>
+
+</launch>

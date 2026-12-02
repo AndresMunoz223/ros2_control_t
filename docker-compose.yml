@@ -1,0 +1,108 @@
+# Docker Compose translation of .devcontainer/devcontainer.json.
+#
+# Kept in step with the devcontainer by hand: when a runArg, mount or env var
+# changes there, change it here too. The devcontainer "features"
+# (common-utils, git, python) have no compose equivalent and are not needed —
+# git and python3-pip are already installed by .devcontainer/Dockerfile.
+#
+# Build:  ./scripts/build_container.sh
+# Start:  docker compose up -d
+# Enter:  docker compose exec amr_image bash
+# Inside: ./scripts/ros2_init.sh [mapping|navigation|...]
+
+services:
+  amr_image:
+    container_name: amr_image
+    build:
+      context: .devcontainer
+      dockerfile: Dockerfile
+    image: amr_image:jazzy
+
+    # --privileged: full access to the host's devices, running as root.
+    privileged: true
+
+    # --ipc=host / --network=host
+    ipc: host
+    network_mode: host
+
+    # --group-add=audio
+    group_add:
+      - audio
+    devices:
+      - /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0:/dev/ttyMCU
+      - /dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_a31fc9f0276067489fd7d54e8896ba4f-if00-port0:/dev/ttyLidar
+
+    volumes:
+      # workspaceMount
+      - type: bind
+        source: .
+        target: /root/ros2_control_t
+
+      # X11 socket, for rviz / gz
+      - type: bind
+        source: /tmp/.X11-unix
+        target: /tmp/.X11-unix
+
+      # Shared shell history. Must exist on the host as a file, or Docker
+      # creates a directory in its place — build_container.sh touches it.
+      - type: bind
+        source: ${HOME}/.bash_history
+        target: /root/.bash_history
+
+      #? Xauthority, commented out in the devcontainer as well
+      # - type: bind
+      #   source: ${HOME}/.Xauthority
+      #   target: /root/.Xauthority
+
+      #! Audio stuff, just for WSL ---------------
+      # - type: bind
+      #   source: /mnt/wslg
+      #   target: /mnt/wslg
+      #! -----------------------------------------
+
+    # workspaceFolder
+    working_dir: /root/ros2_control_t
+
+    # containerEnv
+    environment:
+      DISPLAY: ":0"
+      XAUTHORITY: "/root/.Xauthority"
+      # Which launch file the container starts on `up`; "none" just idles.
+      AGV_LAUNCH: "${AGV_LAUNCH:-agv_hwi_mapping.launch.xml}"
+      #! Audio stuff, just for WSL
+   
+    stdin_open: true
+    tty: true
+    command:
+      - bash
+      - -c
+      - |
+        set -u
+        LAUNCH="$${AGV_LAUNCH:-agv_hwi_mapping.launch.xml}"
+
+        if [ "$${LAUNCH}" = "none" ]; then
+            cat <<'BANNER'
+        ============================================================
+         amr_image is UP and idle (AGV_LAUNCH=none).
+         Nothing will be printed here. Exec in to work:
+
+           docker compose exec amr_image bash
+           docker compose exec amr_image ./scripts/ros2_init.sh
+           docker compose exec amr_image ./scripts/ros2_init.sh agv_hwi_mapping.launch.xml
+
+         Ctrl-C here stops the container.   docker compose down
+        ============================================================
+        BANNER
+            exec sleep infinity
+        fi
+
+        echo "============================================================"
+        echo " amr_image starting: $${LAUNCH}"
+        echo " devices: /dev/ttyMCU (motor MCU)  /dev/ttyLidar (RPLidar A2M12)"
+        echo " teleop:  docker compose exec amr_image ./scripts/ros2_init.sh \\"
+        echo "            && ros2 run teleop_twist_keyboard teleop_twist_keyboard \\"
+        echo "                 --ros-args -r /cmd_vel:=/agv/cmd_vel"
+        echo " idle instead:  AGV_LAUNCH=none docker compose up -d"
+        echo "============================================================"
+
+        exec ./scripts/ros2_init.sh "$${LAUNCH}"

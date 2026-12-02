@@ -6,10 +6,11 @@
 	"runArgs": [
 		// "--cap-add=SYS_PTRACE", // Allows the container to trace processes using ptrace system call
 		// "--security-opt=seccomp=unconfined", // Disables seccomp security profiles for the container
-		 "--ipc=host", // Shares the host's IPC namespace with the container
-		// "--network=host", // Shares the host's network namespace with the container
+		"--ipc=host", // Shares the host's IPC namespace with the container
+		"--network=host", // Shares the host's network namespace with the container
 		// "--pid=host", // Shares the host's PID namespace with the container
-		// "--device=/dev/ttyACM0",
+		"--device=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0:/dev/ttyMCU",
+		"--device=/dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0:/dev/ttyLidar",
 		//! Audio stuff, just for wsl ---------------
 		// "--env=PULSE_SERVER=unix:/mnt/wslg/PulseServer",
 		// "--volume=/mnt/wslg:/mnt/wslg",
@@ -30,11 +31,11 @@
 			"target": "/tmp/.X11-unix",
 			"type": "bind"
 		},
-		{
-			"source": "${localEnv:HOME}/.Xauthority",
-			"target": "/root/.Xauthority",
-			"type": "bind"
-		},
+		// {
+		// 	"source": "${localEnv:HOME}/.Xauthority",
+		// 	"target": "/root/.Xauthority",
+		// 	"type": "bind"
+		// },
 		{
 			"source": "${localEnv:HOME}/.bash_history",
 			"target": "/root/.bash_history",

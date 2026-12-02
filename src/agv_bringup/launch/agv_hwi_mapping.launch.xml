@@ -1,0 +1,22 @@
+<launch>
+
+    <arg name="use_lidar" default="true"
+         description="Start the RPLidar driver. Set to false if /scan comes from elsewhere." />
+    <arg name="serial_port" default="/dev/ttyLidar" description="RPLidar serial port, passed to rplidar_ros rplidar_a2m12_launch.py. Mapped from the CP2102 by-id symlink in docker-compose.yml; the motor MCU is /dev/ttyMCU." />
+    <arg name="use_sim_time" default="false" />
+
+    <include file="$(find-pkg-share agv_bringup)/launch/agv_sim_hwi_bringup.launch.xml" />
+
+    <include file="$(find-pkg-share rplidar_ros)/launch/rplidar_a2m12_launch.py"
+             if="$(var use_lidar)">
+        <arg name="serial_port" value="$(var serial_port)" />
+        <!-- Upstream defaults frame_id to "laser"; the URDF puts the sensor at
+             lidar_link, so TF breaks unless this is overridden. -->
+        <arg name="frame_id" value="lidar_link" />
+    </include>
+
+    <include file="$(find-pkg-share agv_localization)/launch/mapping_operation.launch.py">
+        <arg name="use_sim_time" value="$(var use_sim_time)" />
+    </include>
+
+</launch>

@@ -1,0 +1,51 @@
+amcl:
+  ros__parameters:
+    # overridden by the launch file; false is the right default on hardware
+    use_sim_time: false
+    # Odometry noise model for nav2_amcl::OmniMotionModel. The odom estimate is
+    # dead reckoned from mecanum wheel velocities through a dead time and a first
+    # order motor model, with no IMU and no encoder-side slip detection, so these
+    # are set high: the particle cloud must spread faster than the odometry lies.
+    # Too low and AMCL follows the drift until it is lost; too high and the cloud
+    # never converges, so these are the first numbers to walk back if the pose
+    # looks noisy while standing still.
+    alpha1: 0.8    # rotation noise from rotation, mecanum yaw slips the most
+    alpha2: 0.6    # rotation noise from translation
+    alpha3: 0.8    # translation noise from translation, rollers scrub sideways
+    alpha4: 0.6    # translation noise from rotation
+    alpha5: 0.4    # strafe noise, omni model only
+    base_frame_id: "base_link"   # matches agv_mecanum_hwi.xacro.urdf
+    beam_skip_distance: 0.5
+    beam_skip_error_threshold: 0.3
+    beam_skip_threshold: 0.3
+    do_beamskip: false
+    global_frame_id: "map"
+    lambda_short: 0.1
+    laser_likelihood_max_dist: 2.0
+    laser_max_range: 12.0   # RPLidar A1/A2 class range
+    laser_min_range: 0.15
+    laser_model_type: "likelihood_field"
+    max_beams: 160
+    max_particles: 3000   # was 1800, a looser motion model needs a bigger cloud
+    min_particles: 800    # was 640
+    odom_frame_id: "odom"
+    pf_err: 0.05
+    pf_z: 0.99
+    # Adaptive recovery, off by default upstream. With odometry this weak the
+    # filter will occasionally get dragged off; these let it inject random
+    # particles and climb back instead of staying lost.
+    recovery_alpha_fast: 0.1
+    recovery_alpha_slow: 0.001
+    resample_interval: 1
+    robot_model_type: "nav2_amcl::OmniMotionModel"
+    save_pose_rate: 0.5
+    sigma_hit: 0.2
+    tmp_tol: 0.1
+    transform_tolerance: 1.0
+    update_min_a: 0.06   # was 0.08, scan-correct sooner since the prior decays fast
+    update_min_d: 0.20   # was 0.35
+    z_hit: 0.5
+    z_max: 0.05
+    z_rand: 0.5
+    z_short: 0.05
+    scan_topic: "scan"

@@ -31,7 +31,7 @@ hardware_interface::CallbackReturn AgvHardwareInterface::on_configure
     motor_pos_[3] = 0.;
 
     
-    serial_port_ = SerialPort("/dev/ttyACM0", BaudRate::B_115200, NumDataBits::EIGHT, Parity::NONE, NumStopBits::ONE);
+    serial_port_ = SerialPort("/dev/ttyMCU", BaudRate::B_115200, NumDataBits::EIGHT, Parity::NONE, NumStopBits::ONE);
 	serial_port_.SetTimeout(100); // Block for up to 100ms to receive data
 	serial_port_.Open();
     }catch(Exception& e){
@@ -83,18 +83,16 @@ hardware_interface::return_type AgvHardwareInterface::write
     (void)time;
     (void)period;
 
-    std::string writeData = 
-    std::to_string(motor_vel_targets_[0]) + "|" +
-    std::to_string(motor_vel_targets_[1]) + "|" + 
-    std::to_string(motor_vel_targets_[2]) + "|" +
-    std::to_string(motor_vel_targets_[3]) + "\n";
-
+    std::string writeData = "#" +
+    std::to_string((int)(motor_vel_targets_[0]*(9.5493))) + "," +
+    std::to_string((int)(motor_vel_targets_[1]*(9.5493))) + "," + 
+    std::to_string((int)(motor_vel_targets_[2]*(9.5493))) + "," +
+    std::to_string((int)(motor_vel_targets_[3]*(9.5493))) + "%";
 
     //! mock displacement
     for (int i = 0; i < 4; ++i) {
         const double dt = period.seconds();
         motor_pos_[i] += motor_vel_[i] * dt;
-        // RCLCPP_INFO(rclcpp::get_logger("agv_HWI"),"%f %d:", motor_pos_[i], i);
     }
 
     try{

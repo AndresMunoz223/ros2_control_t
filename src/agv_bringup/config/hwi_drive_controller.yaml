@@ -1,6 +1,6 @@
 controller_manager:
   ros__parameters:
-    update_rate: 10  # Hz
+    update_rate: 30  # Hz
     use_sim_time: false
 
     joint_state_broadcaster:
@@ -11,4 +11,25 @@ controller_manager:
 
 custom_controller:
   ros__parameters:
-    joints: ["front_left_wheel_joint","front_right_wheel_joint", "rear_right_wheel_joint","rear_left_wheel_joint"]  
+    joints: ["front_left_wheel_joint","front_right_wheel_joint", "rear_right_wheel_joint","rear_left_wheel_joint"]
+    interface_name: velocity
+
+    chassis_lx: 0.285      # half the wheelbase (front <-> rear) [m]
+    chassis_ly: 0.34       # half the track width (left <-> right) [m]
+    wheel_radius: 0.1      # [m]
+
+
+    publish_odom: true
+    publish_odom_tf: true
+    odom_frame_id: "odom"
+    base_frame_id: "base_link"
+
+    open_loop: false
+
+    cmd_timeout_ms: 700.0
+
+
+    motor_tau_accel: 0.35   # |wheel speed| rising
+    motor_tau_decel: 0.2    # |wheel speed| falling towards 0
+    motor_dead_time: 0.4
+    wheel_at_rest_tolerance: 0.05

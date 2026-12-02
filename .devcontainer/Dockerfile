@@ -10,6 +10,8 @@ RUN sudo apt update && sudo apt upgrade -y
 RUN sudo apt install -y wget
 RUN sudo apt install ros-jazzy-gz-sim-vendor \
     ros-jazzy-slam-toolbox \
+    ros-jazzy-navigation2 \
+    ros-jazzy-nav2-bringup \
     ros-jazzy-ros2-control \
     ros-jazzy-ros2-controllers \
     ros-jazzy-gz-ros2-control \
@@ -20,14 +22,17 @@ RUN sudo apt install ros-jazzy-gz-sim-vendor \
     ros-jazzy-ros-gz-interfaces \
     ros-jazzy-topic-tools \
     python3-pip \
+    python3-numpy \
+    python3-pandas \
+    python3-serial \
     terminator -y && \
     rm -rf /var/lib/apt/lists/*
 
+# numpy/pandas/pyserial come from apt above: the ROS python packages are built
+# against the distro numpy 1.26 ABI, and pip cannot replace a dpkg-installed
+# numpy anyway (no RECORD file). Only pure-python extras go through pip here.
 RUN pip install --no-cache-dir --break-system-packages \
-    pandas \
-    numpy \
-    icecream \
-    pyserial 
+    icecream
 
 # Add sourcing ROS setup.bash to .bashrc
 RUN echo "source /opt/ros/${ROS_DISTRO}/setup.bash" >> ~/.bashrc
