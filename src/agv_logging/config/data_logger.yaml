@@ -1,0 +1,51 @@
+data_logger:
+  ros__parameters:
+    # Sample rate of every CSV. 10 Hz is plenty for localization and the
+    # position loop; for motor identification the controller and the MCU run
+    # at 30 Hz, so raise this to 30 to get every sample.
+    rate_hz: 10.0
+
+    # Empty: <workspace>/ros2_logs, the folder next to src/ (or $AGV_LOG_DIR).
+    log_dir: ""
+    # Appended to the session folder name, e.g. 2026-12-09_14-03-22_navigation
+    session_tag: ""
+
+    # CSV buffers are flushed this often, so a crash loses at most this much
+    flush_period_s: 1.0
+    # Streams that should be continuous (joint states, controller states,
+    # cmd_vel, odom) are left blank once older than this, instead of repeating
+    # a stale value. Above the controller's 700 ms cmd watchdog on purpose.
+    stale_after_s: 1.0
+
+    # Same order as the hardware interface and the controller: FL, FR, RR, RL
+    joints: ["front_left_wheel_joint", "front_right_wheel_joint", "rear_right_wheel_joint", "rear_left_wheel_joint"]
+    wheel_labels: ["fl", "fr", "rr", "rl"]
+
+    map_frame: "map"
+    odom_frame: "odom"
+    base_frame: "base_link"
+
+    # AMCL latches /amcl_pose (transient local); slam_toolbox's /pose is
+    # volatile, and a transient-local subscriber would never connect to it.
+    pose_transient_local: true
+
+    topics:
+      dynamic_joint_states: "/dynamic_joint_states"
+      wheel_controller_state: "/custom_controller/controller_state"
+      position_controller_state: "/position_controller/controller_state"
+      cmd_vel: "/agv/cmd_vel"
+      odom: "/odom"
+      particle_cloud: "/particle_cloud"
+      pose: "/amcl_pose"
+      scan: "/scan"
+      path: "/path"
+      goal_pose: "/goal_pose"
+      initial_pose: "/initialpose"
+      system_enable: "/system_enable"
+      stop_signal: "/stop_signal"
+      pose_controller_flag: "/pose_controller_flag"
+
+    # Nodes whose parameters are saved to params.yaml at the start of a run.
+    # Missing ones (e.g. slam_toolbox while navigating) are just noted.
+    param_nodes: ["/controller_manager", "/custom_controller", "/amcl", "/slam_toolbox", "/map_server", "/position_controller", "/gbfs_node"]
+    param_snapshot_timeout_s: 60.0

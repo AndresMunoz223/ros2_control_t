@@ -13,9 +13,7 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),            
         (os.path.join('share', package_name, 'launch'), glob(os.path.join('launch', '*launch.[pxy][yma]*'))),
-        # the map lives in config/map, so it has to be installed explicitly:
-        # a flat glob over config/ matches only the directory and installs nothing
-        (os.path.join('share', package_name, 'config', 'map'), glob(os.path.join('config', 'map', '*')))
+        # maps live in agv_localization/maps now
     ],
     install_requires=['setuptools'],
     zip_safe=True,

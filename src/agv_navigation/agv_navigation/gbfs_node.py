@@ -64,6 +64,9 @@ class Nav2501HNode(Node):
 
         self.goal_x = [None]
         self.goal_y = [None]
+        # Orientation of the last /goal_pose, put on the path's final pose so the
+        # position controller can turn to it once it arrives
+        self.goal_orientation = None
 
         self.x = 0
         self.y = 0
@@ -107,6 +110,7 @@ class Nav2501HNode(Node):
 
         self.goal_x[0] = (msg.pose.position.x)
         self.goal_y[0] = (msg.pose.position.y)
+        self.goal_orientation = msg.pose.orientation
         # wp_ans = input("more way points (y/n): ")
         # if wp_ans.lower() == 'n': 
         if self.map_ready:
@@ -127,9 +131,12 @@ class Nav2501HNode(Node):
                 pose.pose.position.x = coord[0]
                 pose.pose.position.y = coord[1]
                 poses.append(pose)            
+            if poses and self.goal_orientation is not None:
+                poses[-1].pose.orientation = self.goal_orientation
             path.poses = poses
             self.publisher_visual_path.publish(path)
-            self.get_logger().info(f'path published... [first pose = {path.poses[0]}]')
+            if poses:
+                self.get_logger().info(f'path published... [first pose = {path.poses[0]}]')
         except AttributeError as e:
             self.get_logger().warn(f'no path to publish yet... [DUE TO] : [{e}]')
             self.publisher_visual_path.publish(path)
@@ -210,7 +217,10 @@ class Nav2501HNode(Node):
             path = self.astar(data, (row, column), (rowH, columnH))
             if not path:
                 ic("Fking failed")
-                self.get_logger().warn('No path found to goal.')
+                self.get_logger().warn('No path found to goal, publishing an empty path.')
+                # Drop the previous plan: otherwise publishPath() sends the old
+                # path again and the robot drives it towards the old goal.
+                self.path_coords = []
                 break
 
             # y, x = zip(*path)

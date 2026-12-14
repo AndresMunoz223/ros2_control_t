@@ -25,10 +25,11 @@ class DPID:
         if isnan(self.uk[0]):
             self.uk[0] = 0.0
 
-        # update register variables
+        # update register variables: shift the oldest first, so e(k-2) gets the
+        # old e(k-1) before e(k-1) is overwritten with e(k)
         self.uk[1] = self.uk[0]
-        self.error[1] = self.error[0]
         self.error[2] = self.error[1]
+        self.error[1] = self.error[0]
 
         if self.uk[0] < self.Umin:
             self.uk[0] = self.Umin
@@ -40,7 +41,9 @@ class DPID:
         return self.uk[0] 
     
     def flush(self):
+        # uk[1] is the state the next output builds on, so it has to go too
         self.uk[0] = 0.
+        self.uk[1] = 0.
         self.error[0] = 0.
         self.error[1] = 0.
         self.error[2] = 0.

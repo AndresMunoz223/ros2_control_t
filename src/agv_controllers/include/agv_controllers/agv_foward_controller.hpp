@@ -17,6 +17,7 @@
 #include "geometry_msgs/msg/twist.hpp"
 #include "geometry_msgs/msg/transform_stamped.hpp"
 #include "nav_msgs/msg/odometry.hpp"
+#include "control_msgs/msg/multi_dof_state_stamped.hpp"
 #include "tf2_msgs/msg/tf_message.hpp"
 #include "tf2_ros/transform_broadcaster.h"
 #include "rclcpp/create_timer.hpp"
@@ -35,6 +36,7 @@
 using Twist = geometry_msgs::msg::Twist;
 using Odometry = nav_msgs::msg::Odometry;
 using TfMessage = tf2_msgs::msg::TFMessage;
+using ControllerState = control_msgs::msg::MultiDOFStateStamped;
 
 //! Creating a namespace for the controller :p
 namespace agv_forward_controller{
@@ -89,6 +91,18 @@ namespace agv_forward_controller{
             const Eigen::Matrix<double, 4, 1> &
             filter_wheel_velocities(const Eigen::Matrix<double, 4, 1> & wheel_vel_in, double dt);
 
+            //! Publishes ~/controller_state for logging and model identification.
+            //! One entry per wheel (named after the joint) and one per body axis
+            //! (body_vx, body_vy, body_wz), all in rad/s or m/s:
+            //!   reference     commanded speed, after the command watchdog
+            //!   feedback      measured speed (body axes: measured wheels through the kinematics)
+            //!   feedback_dot  measured wheel acceleration, finite difference (body axes: 0)
+            //!   error         reference - feedback
+            //!   output        motor model (dead band + lag) prediction from the
+            //!                 reference; the odometry integrates it only in open loop
+            //!   time_step     controller period [s]
+            void publish_state(const rclcpp::Time & time, const rclcpp::Duration & period);
+
             std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
             std::vector<std::string> joint_names_;
             std::string interface_name_;
@@ -96,6 +110,9 @@ namespace agv_forward_controller{
 
             rclcpp::Publisher<Odometry>::SharedPtr odom_pub_;
             std::unique_ptr<realtime_tools::RealtimePublisher<Odometry>> rt_odom_pub_;
+
+            rclcpp::Publisher<ControllerState>::SharedPtr state_pub_;
+            std::unique_ptr<realtime_tools::RealtimePublisher<ControllerState>> rt_state_pub_;
 
             //! Chassis geometry. Defaults match agv_mecanum_hwi.xacro.urdf:
             //! wheel joints at x = +-0.285 m, y = +-0.34 m, wheel radius 0.1 m.
@@ -111,9 +128,10 @@ namespace agv_forward_controller{
             bool open_loop_ = false;
             double cmd_timeout_ms_ = 700.;
 
-            //! First order lag applied to every motor before the odometry
-            //! integrates it, so the published velocities do not step as hard
-            //! as the raw wheel feedback does. Time constants in seconds, one
+            //! Motor model: first order lag run on each commanded wheel speed.
+            //! Open loop odometry integrates its output; in closed loop the
+            //! odometry uses the measured speeds and the model is only a
+            //! prediction in ~/controller_state. Time constants in seconds, one
             //! per direction: the motors spool up slower than they coast down,
             //! so the lag is asymmetric. Picked per wheel and per cycle on
             //! whether that wheel's input is moving away from or towards zero.
@@ -142,6 +160,10 @@ namespace agv_forward_controller{
 
             //! Output of the per-motor first order filter, one state per wheel
             Eigen::Matrix<double, 4, 1> wheel_vel_filtered;
+
+            //! Measured wheel speed one cycle back, for the acceleration in ~/controller_state
+            Eigen::Matrix<double, 4, 1> wheel_vel_measured_prev;
+            bool have_prev_measurement_ = false;
 
             //! How long each wheel has been asked to move while still standing
             //! still. Counts up to motor_dead_time_, then the wheel breaks away;

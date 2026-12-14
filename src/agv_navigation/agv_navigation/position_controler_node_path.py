@@ -11,9 +11,8 @@ from rclpy.node import Node
 from nav_msgs.msg import Path
 from geometry_msgs.msg import PoseStamped, Twist
 from std_msgs.msg import Bool
+from control_msgs.msg import MultiDOFStateStamped, SingleDOFState
 import asyncio
-
-import time
 
 from rclpy.executors import MultiThreadedExecutor
 
@@ -75,6 +74,8 @@ class PositionController(Node):
         self.control_action_pose_pub = self.create_publisher(PoseStamped, 'control_vector',10)
         self.enable_sub = self.create_subscription(Bool,"/system_enable", self.enable_cb, 10)
         self.stop_sub = self.create_subscription(Bool, '/stop_signal', self.stop_cb, 10)
+        # PID internals for logging / tuning, recorded by agv_logging
+        self.state_pub = self.create_publisher(MultiDOFStateStamped, '~/controller_state', 10)
 
         #! Timers -----------------------------------------------
         self.control_law_dt = 0.1  # Control law execution time
@@ -96,24 +97,41 @@ class PositionController(Node):
 
         # Lookahead
         self.i = 0
-        self.LD = 0.2
+        self.LD = 0.3
         self.current_index = 0
         self.pose_flag = 0
 
         #* Linear constants, al no tener aún una respuesta las obtuve por el significado fisico:
-        kp_lin = 0.9#? 0.4 m/s por cada m
+        kp_lin = 1.5#? 0.4 m/s por cada m
         ki_lin = 0.0001/10 #? 0.1 m/s por cada m cada segundo, quiero respuesta sobreamortiguada
         kd_lin = 0.0 #  ? No soy hombre derivada
 
-        #* Angular constants, lo mismo que la anterior
-        kp_yaw = 1.0 #? 0.4 rad/s por cada
-        ki_yaw = 0.0001/10 #? 0.1 rad/s por cada rad cada segundo
+        #* Angular constants, lo mismo que la anterior. The yaw error is now in
+        #* rad; it used to be rad / pi, so the gains are divided by pi to keep
+        #* exactly the same behaviour as before.
+        kp_yaw = 1.5 / np.pi #? 0.4 rad/s por cada
+        ki_yaw = 0.0001/10 / np.pi #? 0.1 rad/s por cada rad cada segundo
         kd_yaw = 0.0 #? No soy hombre derivada
 
+        self.max_lin_speed = 0.28   # [m/s], norm of the map-frame velocity
+        self.max_yaw_rate = 0.3    # [rad/s]
+        self.strafe_gain = 1.2
+        self.pos_tolerance = 0.04  # [m]
+        self.yaw_tolerance = 0.04  # [rad], ~3 deg
+
         #! PID Controllers for position control
-        self.PID_x = DPID(Kp=kp_lin, Ki=ki_lin, Kd=kd_lin, Ts=self.control_law_dt, Umax=0.2,Umin=-0.2)
-        self.PID_y = DPID(Kp=kp_lin, Ki=ki_lin, Kd=kd_lin, Ts=self.control_law_dt, Umax=0.2,Umin=-0.2)
-        self.PID_yaw = DPID(Kp=kp_yaw, Ki=ki_yaw, Kd=kd_yaw, Ts=self.control_law_dt, Umax=0.3,Umin=-0.3)
+        self.PID_x = DPID(Kp=kp_lin, Ki=ki_lin, Kd=kd_lin, Ts=self.control_law_dt)
+        self.PID_y = DPID(Kp=kp_lin, Ki=ki_lin, Kd=kd_lin, Ts=self.control_law_dt)
+        self.PID_yaw = DPID(Kp=kp_yaw, Ki=ki_yaw, Kd=kd_yaw, Ts=self.control_law_dt,
+                            Umax=self.max_yaw_rate, Umin=-self.max_yaw_rate)
+
+        #! Heading targets: while travelling the robot keeps the heading it had
+        #! when the path arrived; once at the end it turns to the goal heading,
+        #! carried by the orientation of the path's last pose (set by gbfs_node
+        #! from /goal_pose).
+        self.travel_heading = None
+        self.final_heading = 0.
+        self.aligning = False
         
         #! Comment for later
         self.enable_ = True
@@ -128,6 +146,7 @@ class PositionController(Node):
             self.current_orientation = None
             self.goal_position = None
             self.waypoints = None
+            self.aligning = False
 
     def enable_cb(self, msg : Bool):
         self.enable_ = msg.data
@@ -176,89 +195,114 @@ class PositionController(Node):
             self.vel_cmd_pub.publish(msg)
             return
         
+        if self.travel_heading is None:
+            self.travel_heading = self.current_orientation
+
         # ic("looped")
         x_error = self.goal_position.x - self.current_position[0][0]
         y_error = self.goal_position.y - self.current_position[1][0]
-        
+
         ic(x_error,y_error)
 
-        goal_vec_orientation = [np.sin(self.goal_orientation), np.cos(self.goal_orientation)]
-        current_vec_orientation = [np.sin(self.current_orientation), np.cos(self.current_orientation)]
-
-        theta_error_arc = np.arccos(goal_vec_orientation[0]*current_vec_orientation[0] + goal_vec_orientation[1]*current_vec_orientation[1])/np.pi
-        theta_error_sign = np.sign(np.cos(self.current_orientation)*goal_vec_orientation[0] - np.sin(self.current_orientation)*goal_vec_orientation[1])
-
-        # theta_error = self.goal_orientation - self.current_orientation
-
-        theta_error_arc = theta_error_arc * theta_error_sign
-
-        # ic(theta_error_arc, self.goal_orientation, self.current_orientation)
-
-        
-        
+        #! Heading: hold the start heading while travelling, goal heading once arrived
+        yaw_ref = self.final_heading if self.aligning else self.travel_heading
+        yaw_error = np.arctan2(np.sin(yaw_ref - self.current_orientation),
+                               np.cos(yaw_ref - self.current_orientation))  # [rad], (-pi, pi]
 
         v_x = self.PID_x.get_value(x_error)
         v_y = self.PID_y.get_value(y_error)
-        v_theta = self.PID_yaw.get_value(theta_error_arc)
-        
+        v_theta = self.PID_yaw.get_value(yaw_error)
+
         ic(v_x,v_y,v_theta)
-    
-        v_x = np.cos(-self.current_orientation)*v_x - np.sin(-self.current_orientation)*v_y
-        v_y = np.sin(-self.current_orientation)*v_x + np.cos(-self.current_orientation)*v_y
-        # Compute control outputs
+        self.publish_state(x_error, y_error, yaw_ref, yaw_error, v_x, v_y, v_theta)
 
-        # Create and publish Twist message
+        #! Limit the speed as a vector, so the direction to the target is kept
+        speed = np.hypot(v_x, v_y)
+        if speed > self.max_lin_speed:
+            v_x *= self.max_lin_speed / speed
+            v_y *= self.max_lin_speed / speed
+
+        #! map -> base_link: rotate by -yaw. Both components come from the
+        #! map-frame values, so keep those until both are computed.
+        c = np.cos(self.current_orientation)
+        s = np.sin(self.current_orientation)
+        v_body_x = c * v_x + s * v_y
+        v_body_y = -s * v_x + c * v_y
+
+        in_position = np.abs(x_error) <= self.pos_tolerance and np.abs(y_error) <= self.pos_tolerance
+        at_path_end = len(self.waypoints) - 1 - self.current_index < 20
+
         msg = Twist()
-        
-        # v_x = self.x_action_mean.get_value(v_x)
-        # v_y = self.y_action_mean.get_value(v_y)
-        # v_theta = self.angle_action_mean.get_value(v_theta)
-        
-        
-        
-        msg.linear.x = v_x
-        msg.linear.y = v_y
-        msg.angular.z = v_theta
-        if (np.abs(x_error) > 0.08 or np.abs(y_error) > 0.08):
+
+        if not self.aligning:
+            if not in_position:
+                msg.linear.x = v_body_x
+                msg.linear.y = v_body_y * self.strafe_gain
+                msg.angular.z = v_theta
+            elif at_path_end:
+                #! Reached the end position: from now on, turn to the goal heading
+                self.aligning = True
+                self.goal_position = self.waypoints[-1].pose.position
+                ic("IN POSITION, ALIGNING")
+            #! else: lookahead target reached mid-path, wait for point_pursuit
             self.vel_cmd_pub.publish(msg)
-        else:
+            return
 
-            msg.linear.x = 0.
-            msg.linear.y = 0.
-            msg.angular.z = 0.    
+        #! Aligning: rotate to the goal heading, correcting position only if the
+        #! robot drifted out of tolerance while turning
+        if not in_position:
+            msg.linear.x = v_body_x
+            msg.linear.y = v_body_y * self.strafe_gain
+        if np.abs(yaw_error) > self.yaw_tolerance:
+            msg.angular.z = v_theta
+        if np.abs(yaw_error) > self.yaw_tolerance or not in_position:
             self.vel_cmd_pub.publish(msg)
-              
+            return
 
-            if self.pose_controller_flag is not None and len(self.waypoints) - 1 - self.current_index < 20: # In the begining this shludn't fail
-                self.pose_controller_flag = None
-          
-                initial_time_ = time.time()
-                
-                #! Consider the path terminated
-                
-                msg = Bool()
-                msg.data = False
-                self.pose_flag_pub.publish(msg)
+        #! In position and heading: consider the path terminated
+        self.vel_cmd_pub.publish(Twist())
+        self.pose_controller_flag = None
+        self.aligning = False
 
-                self.i = 0
-                self.current_index = 0
-                ic(self.i, self.current_index)
-        
-                ic("GOT TO THE END")
+        msg = Bool()
+        msg.data = False
+        self.pose_flag_pub.publish(msg)
+
+        self.i = 0
+        self.current_index = 0
+        ic(self.i, self.current_index)
+
+        ic("GOT TO THE END")
 
 
+    def publish_state(self, x_error, y_error, yaw_ref, yaw_error, u_x, u_y, u_yaw):
 
-            # self.current_position = None
-            # self.current_orientation = None
-            # self.goal_position = None
-            # self.waypoints = None 
-                        
-            # self.PID_x.flush() #* Kill controllers
-            # self.PID_y.flush()
-            # self.PID_yaw.flush()
-
+        msg = MultiDOFStateStamped()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = 'map'
+        n_waypoints = float(len(self.waypoints)) if self.waypoints is not None else 0.
+        rows = (
+            ('x', self.goal_position.x, self.current_position[0][0], x_error, u_x),
+            ('y', self.goal_position.y, self.current_position[1][0], y_error, u_y),
+            ('yaw', yaw_ref, self.current_orientation, yaw_error, u_yaw),
+            ('path_index', n_waypoints, self.current_index, n_waypoints - self.current_index,
+             1. if self.aligning else 0.),
+        )
+        for name, reference, feedback, error, output in rows:
+            dof = SingleDOFState()
+            dof.name = name
+            dof.reference = float(reference)
+            dof.feedback = float(feedback)
+            dof.error = float(error)
+            dof.output = float(output)
+            dof.time_step = float(self.control_law_dt)
+            msg.dof_states.append(dof)
+        self.state_pub.publish(msg)
 
     def point_pursuit(self):
+        #! While aligning the target is pinned to the last waypoint
+        if self.aligning:
+            return
         if self.current_position is not None and self.current_orientation is not None and self.waypoints is not None and self.enable_ is True and self.pose_controller_flag is not None:
             goal = None
             self.i = 0
@@ -271,7 +315,6 @@ class PositionController(Node):
                 if dist >= self.LD and dist <= self.LD + 0.4 and self.i > self.current_index:
                     self.goal_position = point.pose.position
                     goal = point.pose.position
-                    self.goal_orientation = 0.
                     # break
 
                 if dist < self.LD:
@@ -279,37 +322,6 @@ class PositionController(Node):
                         self.current_index = self.i
                     
                     
-
-
-            # if self.current_index == len(self.waypoints):
-            #     return
-            #     self.waypoints = None
-            #     self.current_index = 0
-            #     # ic("GOT TO THE END")
-                                
-            #     msg = Twist() #* Stop the vehicle
-            #     msg.header.frame_id = 'base_link'
-            #     msg.header.stamp = self.get_clock().now().to_msg()
-            #     msg.linear.x = 0.
-            #     msg.linear.y = 0.x|x
-            #     msg.angular.z = 0.    
-            #     self.vel_cmd_pub.publish(msg)
-            #     # self.current_position = None
-            #     # self.current_orientation = None
-            #     # self.goal_position = None
-            #     # self.waypoints = None 
-                
-            #     msg = Bool()
-            #     msg.data = False
-            #     self.pose_flag_pub.publish(msg)
-                
-            #     self.PID_x.flush() #* Kill controllers
-            #     self.PID_y.flush()
-            #     self.PID_yaw.flush()
-            #     i = 0
-                # asyncio.sleep(1.)
-                # self.goal_position = None
-
 
             if goal is None:
                 self.get_logger().info("No goal found within lookahead distance, default to the next pose")
@@ -350,8 +362,28 @@ class PositionController(Node):
         ic("recieved path")
         self.i = 0
         self.current_index = 0
+        self.aligning = False
+
+        if len(msg.poses) == 0:
+            #! gbfs_node publishes an empty path when it found none: nothing to
+            #! follow. Report the goal as finished so goal_pose_selector moves on
+            #! to the next one instead of waiting forever.
+            self.get_logger().warn("Received an empty path (no plan to that goal), skipping it")
+            self.waypoints = None
+            self.goal_position = None
+            self.pose_controller_flag = None
+            self.vel_cmd_pub.publish(Twist())
+            done = Bool()
+            done.data = False
+            self.pose_flag_pub.publish(done)
+            return
+
         self.waypoints = msg.poses
         self.pose_controller_flag = True
+
+        #! Hold the current heading on the way, turn to the goal heading at the end
+        self.travel_heading = self.current_orientation   # None -> taken on the first control cycle
+        self.final_heading = quaternion_to_euler(msg.poses[-1].pose.orientation)[2]
 
         
 def main(args=None):

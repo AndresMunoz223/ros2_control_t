@@ -10,7 +10,7 @@ def generate_launch_description():
 
     pkg_share = get_package_share_directory('agv_localization')
     params_file = os.path.join(pkg_share, 'config', 'localization_operation_params.yaml')
-    default_map = os.path.join(pkg_share, 'maps', 'map.yaml')
+    default_map = os.path.join(pkg_share, 'maps', 'map_lab.yaml')
 
     use_sim_time = LaunchConfiguration('use_sim_time')
     map_file = LaunchConfiguration('map')
@@ -45,7 +45,7 @@ def generate_launch_description():
                                       'x': 0.0,
                                       'y': 0.0,
                                       'z': 0.0,
-                                      'yaw': 0.0
+                                      'yaw': -1.5708  # -90 deg
                                     }}])
 
     lifecycle = Node(

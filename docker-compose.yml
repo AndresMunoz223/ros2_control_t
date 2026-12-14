@@ -67,8 +67,8 @@ services:
     environment:
       DISPLAY: ":0"
       XAUTHORITY: "/root/.Xauthority"
-      # Which launch file the container starts on `up`; "none" just idles.
-      AGV_LAUNCH: "${AGV_LAUNCH:-agv_hwi_mapping.launch.xml}"
+      # Which launch file the container starts on `up`; "none" just idles. agv_hwi_mapping
+      AGV_LAUNCH: "${AGV_LAUNCH:-agv_hwi_navigation.launch.xml}"
       #! Audio stuff, just for WSL
    
     stdin_open: true
@@ -78,7 +78,7 @@ services:
       - -c
       - |
         set -u
-        LAUNCH="$${AGV_LAUNCH:-agv_hwi_mapping.launch.xml}"
+        LAUNCH="$${AGV_LAUNCH:-agv_hwi_navigation.launch.xml}"
 
         if [ "$${LAUNCH}" = "none" ]; then
             cat <<'BANNER'
@@ -88,7 +88,7 @@ services:
 
            docker compose exec amr_image bash
            docker compose exec amr_image ./scripts/ros2_init.sh
-           docker compose exec amr_image ./scripts/ros2_init.sh agv_hwi_mapping.launch.xml
+           docker compose exec amr_image ./scripts/ros2_init.sh agv_hwi_navigation.launch.xml
 
          Ctrl-C here stops the container.   docker compose down
         ============================================================

@@ -12,6 +12,7 @@ AgvForwardController::AgvForwardController() : controller_interface::ControllerI
     wheel_vel_vector.setZero();
     wheel_vel_measured.setZero();
     wheel_vel_filtered.setZero();
+    wheel_vel_measured_prev.setZero();
     dead_time_elapsed_.fill(0.);
 
 }
@@ -137,6 +138,23 @@ AgvForwardController::on_configure(const rclcpp_lifecycle::State & previous_stat
             tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(get_node());
         }
 
+        //! Controller state for logging (see publish_state). Names and size are
+        //! set once here so the realtime loop only overwrites numbers.
+        state_pub_ = get_node()->create_publisher<ControllerState>(
+            "~/controller_state", rclcpp::SystemDefaultsQoS());
+        rt_state_pub_ = std::make_unique<realtime_tools::RealtimePublisher<ControllerState>>(state_pub_);
+        {
+            auto & state_msg = rt_state_pub_->msg_;
+            state_msg.header.frame_id = base_frame_id_;
+            state_msg.dof_states.resize(joint_names_.size() + 3);
+            for (size_t ii = 0; ii < joint_names_.size(); ii++){
+                state_msg.dof_states[ii].name = joint_names_[ii];
+            }
+            state_msg.dof_states[joint_names_.size() + 0].name = "body_vx";
+            state_msg.dof_states[joint_names_.size() + 1].name = "body_vy";
+            state_msg.dof_states[joint_names_.size() + 2].name = "body_wz";
+        }
+
         RCLCPP_INFO(
             get_node()->get_logger(),
             "Configured mecanum chassis: lx=%.3f m, ly=%.3f m, wheel radius=%.3f m. "
@@ -194,6 +212,8 @@ AgvForwardController::on_activate(const rclcpp_lifecycle::State & previous_state
     wheel_vel_vector.setZero();
     wheel_vel_measured.setZero();
     wheel_vel_filtered.setZero();
+    wheel_vel_measured_prev.setZero();
+    have_prev_measurement_ = false;
 
     //! Every wheel starts at rest, so every dead band starts armed
     dead_time_elapsed_.fill(0.);
@@ -232,9 +252,66 @@ AgvForwardController::update(const rclcpp::Time & time, const rclcpp::Duration &
         (void)command_interfaces_[ii].set_value(wheel_vel_vector(ii));
     }
 
+    //! Measured wheel speeds, read once per cycle for the odometry and the state message
+    for (int ii = 0; ii < static_cast<int>(joint_names_.size()); ii++){
+        const auto value = state_interfaces_[ii].get_optional();
+        wheel_vel_measured(ii) = value.has_value() ? value.value() : 0.;
+    }
+
     update_odometry(time, period);
 
+    publish_state(time, period);
+
     return controller_interface::return_type::OK;
+}
+
+void AgvForwardController::publish_state(
+    const rclcpp::Time & time, const rclcpp::Duration & period){
+
+    const double dt = period.seconds();
+
+    //! Acceleration by finite difference, updated every cycle even when the
+    //! publisher is busy so the next sample still differences one period
+    Eigen::Matrix<double, 4, 1> wheel_acc_measured = Eigen::Matrix<double, 4, 1>::Zero();
+    if (have_prev_measurement_ && dt > 0.){
+        wheel_acc_measured = (wheel_vel_measured - wheel_vel_measured_prev) / dt;
+    }
+    wheel_vel_measured_prev = wheel_vel_measured;
+    have_prev_measurement_ = true;
+
+    if (!rt_state_pub_ || !rt_state_pub_->trylock()){
+        return;
+    }
+
+    const Eigen::Matrix<double, 3, 1> body_measured = wheel_vel_to_world_vel_map * wheel_vel_measured;
+    const Eigen::Matrix<double, 3, 1> body_filtered = wheel_vel_to_world_vel_map * wheel_vel_filtered;
+
+    auto & msg = rt_state_pub_->msg_;
+    msg.header.stamp = time;
+
+    for (int ii = 0; ii < 4; ii++){
+        auto & s = msg.dof_states[ii];
+        s.reference = wheel_vel_vector(ii);
+        s.feedback = wheel_vel_measured(ii);
+        s.feedback_dot = wheel_acc_measured(ii);
+        s.error = s.reference - s.feedback;
+        s.error_dot = 0.;
+        s.output = wheel_vel_filtered(ii);
+        s.time_step = dt;
+    }
+
+    for (int jj = 0; jj < 3; jj++){
+        auto & s = msg.dof_states[4 + jj];
+        s.reference = world_vel_vector(jj);
+        s.feedback = body_measured(jj);
+        s.feedback_dot = 0.;
+        s.error = s.reference - s.feedback;
+        s.error_dot = 0.;
+        s.output = body_filtered(jj);
+        s.time_step = dt;
+    }
+
+    rt_state_pub_->unlockAndPublish();
 }
 
 const Eigen::Matrix<double, 4, 1> &
@@ -307,18 +384,19 @@ void AgvForwardController::update_odometry(
 
     Eigen::Matrix<double, 3, 1> body_vel;
 
+    //! The motor model always runs on the command. In open loop it stands in
+    //! for the missing feedback; in closed loop it is only a prediction,
+    //! published in ~/controller_state to compare against the measurement.
+    //! The measured speeds already carry the real motor dynamics, so passing
+    //! them through the model again would add its lag twice and its breakaway
+    //! dead band would hide any wheel movement shorter than motor_dead_time.
+    const Eigen::Matrix<double, 4, 1> & predicted = filter_wheel_velocities(wheel_vel_vector, dt);
+
     if (open_loop_){
-        //! Trust the command instead of the feedback. Useful while the hardware
-        //! interface only echoes its own targets back. The commanded wheel
-        //! velocities still go through the motor lag, so the open loop odometry
-        //! keeps the same dynamics as the closed loop one.
-        body_vel = wheel_vel_to_world_vel_map * filter_wheel_velocities(wheel_vel_vector, dt);
+        body_vel = wheel_vel_to_world_vel_map * predicted;
     }else{
-        for (int ii = 0; ii < static_cast<int>(joint_names_.size()); ii++){
-            const auto value = state_interfaces_[ii].get_optional();
-            wheel_vel_measured(ii) = value.has_value() ? value.value() : 0.;
-        }
-        body_vel = wheel_vel_to_world_vel_map * filter_wheel_velocities(wheel_vel_measured, dt);
+        //! wheel_vel_measured was read from the state interfaces in update()
+        body_vel = wheel_vel_to_world_vel_map * wheel_vel_measured;
     }
 
     const double u = body_vel(0);

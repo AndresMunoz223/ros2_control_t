@@ -2,18 +2,19 @@ amcl:
   ros__parameters:
     # overridden by the launch file; false is the right default on hardware
     use_sim_time: false
-    # Odometry noise model for nav2_amcl::OmniMotionModel. The odom estimate is
-    # dead reckoned from mecanum wheel velocities through a dead time and a first
-    # order motor model, with no IMU and no encoder-side slip detection, so these
-    # are set high: the particle cloud must spread faster than the odometry lies.
-    # Too low and AMCL follows the drift until it is lost; too high and the cloud
-    # never converges, so these are the first numbers to walk back if the pose
-    # looks noisy while standing still.
-    alpha1: 0.8    # rotation noise from rotation, mecanum yaw slips the most
-    alpha2: 0.6    # rotation noise from translation
-    alpha3: 0.8    # translation noise from translation, rollers scrub sideways
-    alpha4: 0.6    # translation noise from rotation
-    alpha5: 0.4    # strafe noise, omni model only
+    # Odometry noise model for nav2_amcl::OmniMotionModel. Odometry comes from
+    # the measured wheel speeds (STM32 quadrature encoders, signed), integrated
+    # directly: custom_controller no longer runs them through its motor model.
+    # Re-check these against ros2_logs once the wheels track (analysis/ report:
+    # correction steps and odometry drift %). Mecanum rollers still
+    # scrub and slip, mostly in yaw and strafe, so those keep the larger alphas.
+    # If the cloud collapses and AMCL lags behind real motion (scan not
+    # matching), raise these again; if the pose jitters at rest, lower them.
+    alpha1: 0.2    # rotation noise from rotation (was 0.8), mecanum yaw slips the most
+    alpha2: 0.1    # rotation noise from translation (was 0.6)
+    alpha3: 0.15   # translation noise from translation (was 0.8)
+    alpha4: 0.1    # translation noise from rotation (was 0.6)
+    alpha5: 0.15   # strafe noise, omni model only (was 0.4), rollers scrub sideways
     base_frame_id: "base_link"   # matches agv_mecanum_hwi.xacro.urdf
     beam_skip_distance: 0.5
     beam_skip_error_threshold: 0.3
@@ -23,27 +24,26 @@ amcl:
     lambda_short: 0.1
     laser_likelihood_max_dist: 2.0
     laser_max_range: 12.0   # RPLidar A1/A2 class range
-    laser_min_range: 0.15
+    laser_min_range: 0.6
     laser_model_type: "likelihood_field"
     max_beams: 160
-    max_particles: 3000   # was 1800, a looser motion model needs a bigger cloud
-    min_particles: 800    # was 640
+    max_particles: 1400   # was 3000, a tighter motion model needs a smaller cloud
+    min_particles: 500    # was 800
     odom_frame_id: "odom"
     pf_err: 0.05
     pf_z: 0.99
-    # Adaptive recovery, off by default upstream. With odometry this weak the
-    # filter will occasionally get dragged off; these let it inject random
-    # particles and climb back instead of staying lost.
+    # Adaptive recovery, off by default upstream. Kept on as a safety net for
+    # wheel slip / kidnapping: injects random particles when scan likelihood drops.
     recovery_alpha_fast: 0.1
     recovery_alpha_slow: 0.001
-    resample_interval: 1
+    resample_interval: 2   # was 1, odom is trustworthy enough to resample less and avoid particle depletion
     robot_model_type: "nav2_amcl::OmniMotionModel"
     save_pose_rate: 0.5
     sigma_hit: 0.2
     tmp_tol: 0.1
     transform_tolerance: 1.0
-    update_min_a: 0.06   # was 0.08, scan-correct sooner since the prior decays fast
-    update_min_d: 0.20   # was 0.35
+    update_min_a: 0.08    # ~6 deg (was 0.06), odom holds heading between updates
+    update_min_d: 0.1   # 15 cm between filter updates (was 0.20)
     z_hit: 0.5
     z_max: 0.05
     z_rand: 0.5

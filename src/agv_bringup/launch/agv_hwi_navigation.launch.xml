@@ -18,8 +18,11 @@
          description="Start the RPLidar driver. Set to false if /scan comes from elsewhere." />
     <arg name="serial_port" default="/dev/ttyLidar" description="RPLidar serial port, passed to rplidar_ros rplidar_a2m12_launch.py. Mapped from the CP2102 by-id symlink in docker-compose.yml; the motor MCU is /dev/ttyMCU." />
     <arg name="use_sim_time" default="false" />
-    <arg name="map" default="$(find-pkg-share agv_localization)/maps/map.yaml"
+    <arg name="map" default="$(find-pkg-share agv_localization)/maps/map_lab.yaml"
          description="Map to localize against" />
+    <arg name="log_data" default="true"
+         description="Record wheel speeds, TF, localization spread and control state as CSV into ros2_logs/ (next to src/)." />
+    <arg name="log_rate" default="10.0" description="Data logger sample rate [Hz]" />
 
     <include file="$(find-pkg-share agv_bringup)/launch/agv_sim_hwi_bringup.launch.xml" />
 
@@ -49,6 +52,16 @@
 
     <node pkg="agv_navigation" exec="goal_pose_selector" name="goal_pose_selector" output="screen">
         <param name="use_sim_time" value="$(var use_sim_time)" />
+    </node>
+
+    <!--! Data logger: one CSV row per tick into <workspace>/ros2_logs/<session>/ -->
+
+    <node pkg="agv_logging" exec="data_logger" name="data_logger" output="screen"
+          if="$(var log_data)">
+        <param from="$(find-pkg-share agv_logging)/config/data_logger.yaml" />
+        <param name="use_sim_time" value="$(var use_sim_time)" />
+        <param name="rate_hz" value="$(var log_rate)" />
+        <param name="session_tag" value="navigation" />
     </node>
 
 </launch>

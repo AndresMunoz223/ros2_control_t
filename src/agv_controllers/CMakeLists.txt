@@ -13,6 +13,7 @@ find_package(pluginlib REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(controller_interface REQUIRED) 
+find_package(control_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_msgs REQUIRED)
@@ -28,7 +29,7 @@ add_library(
   src/agv_forward_controller.cpp
 )
 
-ament_target_dependencies(${PROJECT_NAME} rclcpp rclcpp_lifecycle pluginlib std_msgs geometry_msgs nav_msgs controller_interface tf2 tf2_msgs tf2_ros realtime_tools Eigen3)
+ament_target_dependencies(${PROJECT_NAME} rclcpp rclcpp_lifecycle pluginlib std_msgs geometry_msgs nav_msgs controller_interface control_msgs tf2 tf2_msgs tf2_ros realtime_tools Eigen3)
 
 pluginlib_export_plugin_description_file(controller_interface agv_controllers.xml)
 
@@ -55,6 +56,7 @@ ament_export_dependencies(
   geometry_msgs
   nav_msgs
   controller_interface
+  control_msgs
   tf2
   tf2_msgs
   tf2_ros

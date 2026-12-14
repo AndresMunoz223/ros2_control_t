@@ -2,3 +2,4 @@ build/
 install/
 log/
 *.pyc
+ros2_logs/
